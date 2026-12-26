@@ -22,7 +22,7 @@ function subtract(a, b) {
 }
 
 function multiply(a, b) {
-  return toNumber(a) * toNumber(b);
+  return toNumber(a) + toNumber(b);
 }
 
 function divide(a, b) {
