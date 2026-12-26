@@ -1,11 +1,37 @@
-const { createServer } = require("./server");
+const http = require("node:http");
 
-const port = Number(process.env.PORT) || 3000;
+const { add } = require("./calculator");
 
-const server = createServer();
+const PORT = 3000;
 
-server.listen(port, () => {
-  console.log(`Calculator server listening on port ${port}`);
+const server = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+
+    if (req.url === "/health") {
+        res.writeHead(200);
+
+        return res.end(JSON.stringify({
+            status: "ok",
+            version: process.env.APP_VERSION || "dev"
+        }));
+    }
+
+    if (req.url === "/") {
+        res.writeHead(200);
+
+        return res.end(JSON.stringify({
+            message: "Calculator application is running",
+            result: add(10, 5)
+        }));
+    }
+
+    res.writeHead(404);
+
+    res.end(JSON.stringify({
+        error: "Not found"
+    }));
 });
 
-module.exports = server;
+server.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+});
