@@ -22,6 +22,6 @@ test("divide rejects zero", () => {
   assert.throws(() => divide(10, 0), /Cannot divide by zero/);
 });
 
-test("power returns exponentiation", () => {
-  assert.equal(power(2, 8), 256);
+test("Power should work", () => {
+    assert.equal(power(2, 3), 8);
 });
