@@ -1,0 +1,103 @@
+name: Release to Production
+
+on:
+  workflow_dispatch:
+
+jobs:
+  find-version:
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: read
+      contents: read
+
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+
+    steps:
+      - name: Find successful staging version
+        id: find
+
+        run: |
+          VERSION=$(gh run list \
+            --repo "$REPO" \
+            --workflow main-build.yml \
+            --branch main \
+            --status success \
+            --limit 1 \
+            --json headSha \
+            --jq '.[0].headSha // empty')
+
+          if [ -z "$VERSION" ]; then
+            echo "No successful build found"
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify Docker image
+        run: |
+          docker manifest inspect \
+            ghcr.io/oshadha404/ci-practice:${{ steps.find.outputs.version }}
+
+  deploy-production:
+    needs: find-version
+
+    runs-on: ubuntu-latest
+
+    environment: production
+
+    concurrency: production
+
+    env:
+      VERSION: ${{ needs.find-version.outputs.version }}
+      IMAGE: ghcr.io/oshadha404/ci-practice:${{ needs.find-version.outputs.version }}
+      SERVER: ubuntu@${{ secrets.EC2_HOST }}
+
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Show runner IP for practice
+        run: |
+          curl -fsS https://checkip.amazonaws.com
+          sleep 180
+
+      - name: Deploy to production
+        run: |
+          ssh "$SERVER" "
+            set -e
+            sudo docker pull $IMAGE
+            sudo docker rm -f app || true
+            sudo docker run -d \
+              --name app \
+              --restart unless-stopped \
+              -p 80:3000 \
+              $IMAGE
+          "
+
+      - name: Production smoke test
+        run: |
+          ssh "$SERVER" "
+            curl --fail --silent \
+              --retry 10 \
+              --retry-delay 1 \
+              --retry-all-errors \
+              http://localhost/health
+          " | tee health.json
+
+          grep "$VERSION" health.json
