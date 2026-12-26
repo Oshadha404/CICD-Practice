@@ -16,14 +16,51 @@ jobs:
         with:
           node-version: "22"
 
-      - run: npm test
+      - name: Run unit tests
+        run: npm test
 
-  build:
+  docker-build:
     needs: unit-tests
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE: ghcr.io/oshadha404/ci-practice
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Simulate application build
-        run: echo "Building application..."
+      - name: Build Docker image
+        run: |
+          docker build \
+            --build-arg APP_VERSION=${{ github.sha }} \
+            -t $IMAGE:${{ github.sha }} \
+            -t $IMAGE:latest .
+
+      - name: Run Docker container
+        run: |
+          docker run -d \
+            --name app \
+            -p 3000:3000 \
+            $IMAGE:${{ github.sha }}
+
+      - name: Check application health
+        run: |
+          curl --fail --retry 10 \
+            --retry-delay 1 \
+            --retry-all-errors \
+            http://localhost:3000/health |
+            grep "${{ github.sha }}"
+
+      - name: Login to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" |
+            docker login ghcr.io \
+            -u "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Push Docker image
+        run: docker push --all-tags $IMAGE
