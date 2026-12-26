@@ -37,7 +37,7 @@ function divide(a, b) {
 }
 
 function power(a, b) {
-  return toNumber(a) ** toNumber(b);
+  return toNumber(a) * toNumber(b);
 }
 
 module.exports = { add, subtract, multiply, divide, power };
